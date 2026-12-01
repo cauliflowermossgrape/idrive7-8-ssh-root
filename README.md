@@ -61,21 +61,23 @@ Before the first `flash` on a car, make a full backup of the head unit's coding
 so you can put it back afterwards. This happened on a real car during
 development, and restoring from a backup fixed it.
 
-1. **Before flashing** - read and save the head unit's coding with a coding
-   tool. [BimmerCode](https://bimmercode.app/) worked here: connect, select the
-   head unit (HU / MGU), and export/save its coding (BimmerCode keeps a backup
-   of each module it writes; some tools also let you "read FA/coding" and save
-   it). BMW dealer tools (ISTA/E-Sys) can also save a full backup.
+1. **Before flashing** - read and save a full backup of the head unit's coding
+   with **E-Sys** (BMW's dealer-grade tool; ISTA can also do it). E-Sys saves the
+   complete coding (CAFD/NCD) and is the reliable way to put it back afterwards.
+   **Do not rely on BimmerCode for the backup/restore** - on some cars its
+   restore silently fails to write back the full coding and can leave modules
+   working improperly (see the warning below).
 2. **Flash + enable SSH once** with this tool and grab the SSH key it saves for
    you. This is the one and only run - it also makes SSH permanent.
 3. **After flashing** - if any functions misbehave or coding looks reset,
-   restore the saved coding for the head unit with the same tool. In BimmerCode
-   this is its restore/undo of the module you backed up.
+   recode the head unit from your E-Sys backup (restore the saved NCD, or
+   VO-code the module).
 
-> **If settings are still reset after the BimmerCode restore - recode the MGU
-> with E-Sys.** BimmerCode's restore does not always put back the full coding on
-> some cars, and it does **not** report a clear error when it fails - the restore
-> can look successful while the head unit is still only **partly** recoded.
+> **Use E-Sys (or ISTA) for the restore, not BimmerCode.** On some cars
+> BimmerCode's restore does **not** put back the full coding, and it does **not**
+> report a clear error when it fails - the restore can look successful while the
+> head unit is still only **partly** recoded, which can leave some modules
+> functioning improperly.
 > The symptom is settings that were reset and stay reset after the restore -
 > typically only some of them, so the car looks mostly fine while individual
 > features are still off (a language that drops back to English, missing or
@@ -95,11 +97,15 @@ something looks off - restore the coding instead.
 
 > **Would rather not do any of this yourself?** The whole process - the coding
 > tool, the flash, getting the coding back and setting the apps up - takes some
-> practice. If that's not for you, the [idriveApps](https://idriveapps.com/)
-> service does the lot remotely as a one-stop job: it backs up your coding, roots
-> the unit, restores the backup and installs the apps - so on your end it's just
-> the ENET cable plugged in. It's a paid service and entirely optional; everything
-> in this README can be done by hand with the steps above.
+> practice. If that's not for you,
+> [**iDriveApps - BMW iDrive 7 (MGU) rooting & custom app install service**](https://idriveapps.com/)
+> gets custom apps onto your BMW's iDrive 7 screen for you, remotely and as a
+> one-stop job: it backs up your coding, enables root SSH, restores the original
+> coding from the backup, and installs the MGU Store with apps like Redline, M
+> Vitals, G-Force, Drag Timer, Virtual Dyno, Brake Test and Fault Scanner - no
+> terminal and no SSH on your end, just the ENET cable plugged in. It's for
+> **iDrive 7 / MGU head units only**, a paid service and entirely optional;
+> everything in this README can be done by hand with the steps above.
 
 ### Bowers & Wilkins / surround sound and audio faults (issue #73)
 
@@ -117,8 +123,8 @@ M340i, factory Harman Kardon, MGU `030.016.002`):
 
 | Fault | Cause | Fix |
 |---|---|---|
-| `B7F87B` HU-H: audio configuration inconsistent | The head unit's coding doesn't match the amplifier (e.g. B&W coded on an HK car, or a partial restore after a flash) | Coding (BimmerCode): set `HU_MGU` `AUDIO_SYSTEM` to match the RAM amplifier, or restore a full HU backup; then clear the faults |
-| `B7F500` RAM: microphone driver not calibrated | The microphone calibration was lost (the fault returns after you clear it) | **ISTA**: run the RAM microphone calibration service function (dealer-level diagnostics; BimmerCode cannot do this) |
+| `B7F87B` HU-H: audio configuration inconsistent | The head unit's coding doesn't match the amplifier (e.g. B&W coded on an HK car, or a partial restore after a flash) | Coding (**E-Sys**): set `HU_MGU` `AUDIO_SYSTEM` to match the RAM amplifier, or restore a full HU backup; then clear the faults |
+| `B7F500` RAM: microphone driver not calibrated | The microphone calibration was lost (the fault returns after you clear it) | **ISTA**: run the RAM microphone calibration service function (dealer-level diagnostics; coding tools cannot do this) |
 
 Neither fix touches the root or the SSH files - root access keeps working
 afterwards. `B7F500` in particular tends to come back after being cleared until
