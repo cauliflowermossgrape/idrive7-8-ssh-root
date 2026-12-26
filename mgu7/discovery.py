@@ -57,7 +57,28 @@ def parse_reply(data):
         return None
     return text[i + 6:i + 6 + 17]
 
-def windows_broadcast_addresses():
+def _ip_int_to_str(ip_be):
+    """Dotted-quad for a 32-bit address whose octets are MSB..LSB (big-endian)."""
+    return '.'.join(str(ip_be >> s & 255) for s in (24, 16, 8, 0))
+
+
+def _broadcast_int(ip_be, prefix):
+    """Directed-broadcast address for ip_be / prefix (both big-endian ints)."""
+    mask = 4294967295 << 32 - prefix & 4294967295 if prefix else 0
+    return ip_be | ~mask & 4294967295
+
+
+def _is_loopback(ip_be):
+    return ip_be >> 24 == 127
+
+
+def _windows_ipv4_pairs():
+    """[(source_ip, broadcast)] for every up IPv4 interface, loopback excluded.
+
+    The adapter address is read big-endian: the earlier little-endian read
+    reversed every octet, so per-adapter broadcasts went out as garbage
+    (e.g. 192.168.0.43/24 -> 43.0.168.255) and only the hardcoded link-local
+    fallback ever reached the car (issue #99)."""
     try:
         if platform.system() != 'Windows':
             return []
@@ -85,7 +106,7 @@ def windows_broadcast_addresses():
             buf = ctypes.create_string_buffer(size.value)
         else:
             return []
-        broadcasts = []
+        pairs = []
         cur = ctypes.cast(buf, ctypes.POINTER(ADAPTER_ADDRESSES))
         while cur:
             adapter = cur.contents
@@ -95,19 +116,65 @@ def windows_broadcast_addresses():
                 if sa:
                     raw = ctypes.string_at(sa, ua.contents.Address.iSockaddrLength)
                     if len(raw) >= 8 and struct.unpack_from('<H', raw)[0] == AF_INET:
-                        ip = struct.unpack_from('<I', raw, 4)[0]
+                        ip = struct.unpack_from('>I', raw, 4)[0]
                         prefix = ua.contents.OnLinkPrefixLength
-                        if 0 <= prefix <= 32:
-                            mask = 4294967295 << 32 - prefix & 4294967295 if prefix else 0
-                            bcast = ip | ~mask & 4294967295
-                            text = '.'.join((str(bcast >> s & 255) for s in (24, 16, 8, 0)))
-                            if text not in broadcasts:
-                                broadcasts.append(text)
+                        if 0 <= prefix <= 32 and not _is_loopback(ip):
+                            pair = (_ip_int_to_str(ip), _ip_int_to_str(_broadcast_int(ip, prefix)))
+                            if pair not in pairs:
+                                pairs.append(pair)
                 ua = ctypes.cast(ua.contents.Next, ctypes.POINTER(UNICAST)) if ua.contents.Next else None
             cur = ctypes.cast(adapter.Next, ctypes.POINTER(ADAPTER_ADDRESSES)) if adapter.Next else None
-        return broadcasts
+        return pairs
     except Exception:
         return []
+
+
+def windows_broadcast_addresses():
+    out = []
+    for _source, bcast in _windows_ipv4_pairs():
+        if bcast not in out:
+            out.append(bcast)
+    return out
+
+
+def interface_ipv4s():
+    """Local IPv4 source addresses across up interfaces (best effort, loopback
+    excluded). Used only for diagnostics when discovery finds no gateway."""
+    out = []
+    try:
+        if platform.system() == 'Windows':
+            sources = [s for s, _b in _windows_ipv4_pairs()]
+        else:
+            sources = [s for _b, s in posix_broadcast_targets() if s]
+    except Exception:
+        return out
+    for s in sources:
+        if s and not s.startswith('127.') and s not in out:
+            out.append(s)
+    return out
+
+
+def no_gateway_hint():
+    """A targeted reason for a failed discovery, from the local adapters.
+
+    A linked ENET cable on an awake car gives the adapter a 169.254.x.x
+    link-local (APIPA) address. If none is present the cable is not carrying a
+    connection (dead/unplugged cable, or a sleeping car) - the real cause behind
+    most 'No ENET gateway responded' reports (issue #99)."""
+    try:
+        addrs = interface_ipv4s()
+    except Exception:
+        return ''
+    link_local = [a for a in addrs if a.startswith('169.254.')]
+    if not link_local:
+        seen = ', '.join(addrs) if addrs else 'none'
+        return ('No link-local 169.254.x.x address is present, so the ENET adapter is not '
+                'linked to an awake car. Check the cable is firmly in the OBD port, the car '
+                'is awake (open a door / ignition on), and the Ethernet adapter shows "Media '
+                'connected". (Local addresses seen: %s.)' % seen)
+    return ('A link-local address is present (%s) but no gateway answered - the car may be '
+            'asleep, or the gateway is on another address (enter it manually).'
+            % ', '.join(link_local))
 
 def posix_broadcast_targets():
     """Return [(broadcast, source)] for every up IPv4 interface that can broadcast.

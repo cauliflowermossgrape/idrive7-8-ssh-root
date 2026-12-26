@@ -100,7 +100,11 @@ class Tool:
             log('Scanning active adapters for an ENET gateway (UDP 6811 broadcast)...')
             gateways = discovery.discover()
             if not gateways:
-                raise SystemExit('No ENET gateway responded. A direct IP can be entered with --gateway.')
+                msg = 'No ENET gateway responded. A direct IP can be entered with --gateway.'
+                hint = discovery.no_gateway_hint()
+                if hint:
+                    msg += '\n' + hint
+                raise SystemExit(msg)
             if len(gateways) > 1:
                 log('Found %d ENET gateways:' % len(gateways))
                 for g in gateways:

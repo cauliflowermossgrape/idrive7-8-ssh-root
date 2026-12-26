@@ -135,7 +135,9 @@ class App:
 
         root.title("MGU iDrive SSH Tool")
         root.configure(bg=BG)
-        root.minsize(860, 660)
+        # Low enough that the window can shrink below a display-scaled laptop's
+        # usable height; _fit_to_screen() caps the actual size (issue #106).
+        root.minsize(820, 480)
 
         self.vin = tk.StringVar()
         self.gateway = tk.StringVar(value="auto")
@@ -147,7 +149,23 @@ class App:
 
         self._style()
         self._build()
+        self._fit_to_screen()
         self.root.after(100, self._drain)
+
+    def _fit_to_screen(self):
+        """Keep the window inside the screen so the log console stays visible on
+        small or display-scaled laptops (issue #106). Without this, Tk auto-sizes
+        to the full stacked content and the bottom - the log - falls off-screen.
+        Height is capped to the work area; the log (packed expand=True) then
+        shrinks to fit rather than pushing the window taller than the display."""
+        r = self.root
+        r.update_idletasks()
+        screen_w, screen_h = r.winfo_screenwidth(), r.winfo_screenheight()
+        w = min(max(r.winfo_reqwidth(), 820), max(screen_w - 40, 820))
+        h = min(max(r.winfo_reqheight(), 480), max(screen_h - 80, 480))
+        x = max((screen_w - w) // 2, 0)
+        y = max((screen_h - h) // 3, 0)
+        r.geometry('%dx%d+%d+%d' % (w, h, x, y))
 
     # --- styling ----------------------------------------------------------
 
@@ -380,7 +398,7 @@ class App:
         # log console, inset inside a 1px hairline frame
         console = tk.Frame(self.root, bg=LINE)
         console.pack(fill="both", expand=True, padx=OUTER, pady=(0, 12))
-        self.out = scrolledtext.ScrolledText(console, height=15, wrap="word", font=(MONO, 9),
+        self.out = scrolledtext.ScrolledText(console, height=8, wrap="word", font=(MONO, 9),
                                              bg=CONSOLE_BG, fg=CONSOLE_FG, insertbackground=ACCENT_LT,
                                              relief="flat", borderwidth=0, padx=12, pady=10,
                                              selectbackground="#1d3350", selectforeground=TEXT)
@@ -655,6 +673,9 @@ class App:
                         self.q.put("(%d gateways responded; using the first)\n" % len(gws))
                 else:
                     self.q.put("No ENET gateway responded. Check the cable/adapter and that the car is awake.\n")
+                    hint = discovery.no_gateway_hint()
+                    if hint:
+                        self.q.put(hint + "\n")
                 self._busy(False)
 
             self.root.after(0, apply)
